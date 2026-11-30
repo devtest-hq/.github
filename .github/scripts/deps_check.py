@@ -28,7 +28,9 @@ MAX_ROWS = 50
 def detect_manager() -> tuple[str, str]:
     package = Path("package.json")
     if not package.is_file():
-        return "", "no package.json at the repository root"
+        if Path("go.mod").is_file():
+            return "go", ""
+        return "", "no package.json or go.mod at the repository root"
     declared = json.loads(package.read_text()).get("packageManager", "").split("@")[0]
     lockfiles = {name: manager for name, manager in LOCKFILES.items() if Path(name).is_file()}
     managers = set(lockfiles.values())
@@ -54,8 +56,23 @@ def major(version: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def go_modules() -> list[dict]:
+    output, decoder, modules = run("go", "list", "-m", "-u", "-json", "all"), json.JSONDecoder(), []
+    index = 0
+    while index < len(output):
+        if output[index].isspace():
+            index += 1
+            continue
+        module, index = decoder.raw_decode(output, index)
+        modules.append(module)
+    return modules
+
+
 def outdated(manager: str) -> list[dict]:
-    if manager == "npm":
+    if manager == "go":
+        rows = [(m["Path"], m["Version"], m["Update"]["Version"], m["Update"]["Version"])
+                for m in go_modules() if m.get("Update") and not m.get("Main") and not m.get("Indirect")]
+    elif manager == "npm":
         report = json.loads(run("npm", "outdated", "--json") or "{}")
         entries = {name: info[0] if isinstance(info, list) else info for name, info in report.items()}
         rows = [(name, info.get("current"), info.get("wanted"), info.get("latest")) for name, info in entries.items()]

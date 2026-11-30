@@ -207,6 +207,11 @@ the update pull requests for them.
 The package manager comes from `packageManager` in `package.json`, otherwise
 from the lockfile: npm, pnpm, yarn (classic) and bun are supported. The
 install runs with `--ignore-scripts`, so no package code runs in the check.
+A repo with a `go.mod` and no `package.json` is checked as a Go module:
+trivy scans `go.mod`/`go.sum`, the install is `go mod download` plus
+`go mod verify` (downloads and checksums only, nothing is compiled or run),
+and outdated packages are the direct requirements that `go list -m -u` reports
+an update for.
 
 ### Adding it to a repo
 
@@ -233,7 +238,8 @@ jobs:
 `.github/dependabot.yml`: weekly update pull requests for the packages and for
 the Actions, minor and patch updates grouped into one pull request, majors one
 per package, and a 7-day cooldown so a version is a week old before it is
-proposed. Use `package-ecosystem: bun` instead of `npm` in a bun repo:
+proposed. Use `package-ecosystem: bun` instead of `npm` in a bun repo, and
+`package-ecosystem: gomod` in a Go repo:
 
 ```yaml
 version: 2
