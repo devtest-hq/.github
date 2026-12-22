@@ -185,9 +185,9 @@ them). When a tag is missing (first run, or someone deleted it) it is created
 rather than failing, because a missing tag breaks every caller in the org.
 Pushing a tag does not fire a `push: branches:` event, so it cannot loop.
 
-## deps-check — weekly dependency check
+## deps-check — monthly dependency check
 
-Every Monday at 06:00 UTC, each repo checks its own dependencies and writes
+On the 1st of each month at 06:00 UTC, each repo checks its own dependencies and writes
 the result to the run's job summary. The run **fails** when there is something
 to act on, so it shows up red in the Actions tab:
 
@@ -213,19 +213,31 @@ trivy scans `go.mod`/`go.sum`, the install is `go mod download` plus
 and outdated packages are the direct requirements that `go list -m -u` reports
 an update for.
 
+### Between monthly runs
+
+A critical vulnerability does not wait for the 1st:
+
+- sec01 scans every repo's lockfiles daily for critical vulnerabilities that have
+  a fix, and opens a Jira issue for each new one (see `devtest-security`).
+- Dependabot security updates ignore the monthly schedule and the cooldown, and
+  open a fix pull request for any severity. Turn on Dependabot alerts and
+  security updates in the repo's settings.
+- Dependabot has no security updates for bun: turn on alerts only, leave out the
+  `security-updates` group below, and fix from the Jira issue.
+
 ### Adding it to a repo
 
 **Two files**, both in the target repo.
 
 `.github/workflows/deps-check.yml`: copy
-`.github/workflow-templates/deps-check.yml`, or pick "deps-check — weekly
+`.github/workflow-templates/deps-check.yml`, or pick "deps-check — monthly
 dependency check" from the Actions → New workflow page:
 
 ```yaml
 name: deps-check
 on:
   schedule:
-    - cron: "0 6 * * 1"
+    - cron: "0 6 1 * *"
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -235,7 +247,7 @@ jobs:
     uses: devtest-hq/.github/.github/workflows/deps-check.yml@deps-v1
 ```
 
-`.github/dependabot.yml`: weekly update pull requests for the packages and for
+`.github/dependabot.yml`: monthly update pull requests for the packages and for
 the Actions, minor and patch updates grouped into one pull request, majors one
 per package, and a 7-day cooldown so a version is a week old before it is
 proposed. Use `package-ecosystem: bun` instead of `npm` in a bun repo, and
@@ -247,19 +259,20 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+      security-updates:
+        applies-to: security-updates
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
     cooldown:
       default-days: 7
     groups:
